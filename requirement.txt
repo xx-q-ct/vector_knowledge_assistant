@@ -1,0 +1,56 @@
+# ========================== 文档解析引擎（核心）==========================
+# MinerU v3.3.1 —— PDF / 图片 / DOCX / PPTX / XLSX → Markdown + JSON
+# 官方: https://github.com/opendatalab/MinerU
+# 安装时会自动带入 torch、transformers、modelscope 等大量 ML 依赖
+mineru>=3.3.1
+
+# ========================== Web 框架 ==========================
+fastapi>=0.110
+uvicorn>=0.29
+python-multipart>=0.0.9
+
+# ========================== 多源文档补充依赖 ==========================
+pandas>=2.0                # XLSX→Markdown（to_markdown）
+tabulate>=0.9              # pandas to_markdown() 底层
+python-docx>=0.8           # DOCX 解析
+python-pptx>=0.6           # PPTX 解析（与 mineru 自带的 pypptx-with-oxml 互补）
+openpyxl>=3.1              # Excel 读写（pandas .xlsx 底层引擎）
+python-magic>=0.4          # 魔数检测（Windows: pip install python-magic-bin）
+
+# ========================== AI / LLM 调用 ==========================
+requests>=2.28
+httpx>=0.27                  # 流式 LLM 调用（Ollama / OpenAI 兼容）
+python-dotenv>=1.0
+
+# ========================== 本地 LLM 运行环境 ==========================
+# 项目默认使用本地 Ollama + qwen2.5:7b 模型，需额外安装：
+#   curl -fsSL https://ollama.com/install.sh | sh    # 安装 Ollama
+#   ollama pull qwen2.5:7b                            # 拉取模型
+
+# ========================== 向量化 & 向量数据库 ==========================
+sentence-transformers>=2.7  # BGE-M3 embedding 模型加载
+pymilvus>=2.4               # Milvus Lite 本地向量库
+
+# ========================== 多轮对话记忆 ==========================
+redis>=5.0                  # Redis 会话历史存储（不可用时自动降级为内存）
+
+# ========================== 日志 ==========================
+colorlog>=6.7
+
+# ========================== 微信通知（仅 Windows 需要）==========================
+# wechat_sender.py 通过 UI Automation 操控微信 Windows 客户端发消息
+# 仅在 Windows 宿主机的 Python 中安装，Docker/Linux 环境无需安装
+# pip install uiautomation
+
+# ========================== 完整安装命令 ==========================
+# pip install -r requirement.txt
+#
+# 如果只需要 CPU 推理，先装 CPU 版 torch：
+#   pip install torch --index-url https://download.pytorch.org/whl/cpu
+#   pip install -r requirement.txt
+#
+# Windows 用户额外：
+#   pip install python-magic-bin
+#
+# BGE-M3 模型首次运行会自动从 HuggingFace 下载，国内可设置镜像：
+#   export HF_ENDPOINT=https://hf-mirror.com

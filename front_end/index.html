@@ -1,0 +1,808 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>MinerU 文档智能问答</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;background:#f0f2f5;height:100vh;display:flex;flex-direction:column}
+.header{background:#1a1a2e;color:#fff;padding:12px 24px;display:flex;align-items:center;justify-content:space-between;flex-shrink:0}
+.header h1{font-size:20px;font-weight:600}
+.header .status{font-size:13px;padding:6px 14px;border-radius:20px;background:#2d2d44}
+.header .status.ready{background:#16a34a}
+.container{display:flex;flex:1;overflow:hidden;gap:16px;padding:16px}
+.panel{background:#fff;border-radius:12px;box-shadow:0 1px 3px rgba(0,0,0,.08);display:flex;flex-direction:column}
+.upload-panel{width:380px;flex-shrink:0}
+.chat-panel{flex:1;min-width:0}
+
+.upload-header{padding:20px 20px 12px;border-bottom:1px solid #eee}
+.upload-header h2{font-size:16px;margin-bottom:4px}
+.upload-header p{font-size:12px;color:#888}
+.drop-zone{margin:16px 20px;border:2px dashed #d1d5db;border-radius:10px;padding:32px 16px;text-align:center;cursor:pointer;transition:all .2s}
+.drop-zone:hover,.drop-zone.drag-over{border-color:#4f46e5;background:#eef2ff}
+.drop-zone .icon{font-size:36px;margin-bottom:8px}
+.drop-zone p{font-size:13px;color:#666}
+.drop-zone .hint{font-size:11px;color:#999;margin-top:4px}
+.drop-zone input{display:none}
+
+.file-list{margin:0 20px;flex:1;overflow-y:auto;max-height:180px}
+.file-item{display:flex;align-items:center;justify-content:space-between;padding:8px 10px;border-radius:8px;margin-bottom:4px;background:#f8f9fa;font-size:13px}
+.file-item .name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1}
+.file-item .badge{font-size:11px;padding:2px 8px;border-radius:10px;margin-left:8px;flex-shrink:0}
+.file-item .badge.pending{background:#fef3c7;color:#b45309}
+.file-item .badge.running{background:#dbeafe;color:#1d4ed8}
+.file-item .badge.done{background:#dcfce7;color:#16a34a}
+.file-item .badge.error{background:#fee2e2;color:#dc2626}
+
+.progress-area{margin:12px 20px 20px}
+.progress-bar{height:6px;background:#e5e7eb;border-radius:3px;overflow:hidden;margin-bottom:8px}
+.progress-bar .fill{height:100%;background:linear-gradient(90deg,#4f46e5,#7c3aed);border-radius:3px;transition:width .5s;width:0%}
+.progress-text{font-size:12px;color:#666;margin-bottom:6px}
+.step-item{display:flex;align-items:center;gap:8px;padding:3px 0;font-size:12px}
+.step-item .dot{width:8px;height:8px;border-radius:50%;flex-shrink:0}
+.step-item .dot.waiting{background:#d1d5db}
+.step-item .dot.running{background:#f59e0b;animation:pulse 1s infinite}
+.step-item .dot.done{background:#16a34a}
+.step-item .dot.error{background:#dc2626}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.4}}
+.upload-btn{margin:0 20px 20px;padding:10px;background:#4f46e5;color:#fff;border:none;border-radius:8px;font-size:14px;cursor:pointer;transition:background .2s}
+.upload-btn:hover{background:#4338ca}
+.upload-btn:disabled{background:#9ca3af;cursor:not-allowed}
+
+.chat-header{padding:16px 20px;border-bottom:1px solid #eee;flex-shrink:0;display:flex;align-items:center;justify-content:space-between}
+.chat-header h2{font-size:16px}
+/* 模式切换 */
+.mode-toggle{display:flex;gap:0;background:#e5e7eb;border-radius:8px;overflow:hidden;flex-shrink:0}
+.mode-toggle button{padding:6px 14px;border:none;background:transparent;font-size:12px;cursor:pointer;transition:all .2s;color:#666}
+.mode-toggle button.active{background:#4f46e5;color:#fff}
+.mode-toggle button:first-child{border-radius:8px 0 0 8px}
+.mode-toggle button:last-child{border-radius:0 8px 8px 0}
+.chat-messages{flex:1;overflow-y:auto;padding:20px;display:flex;flex-direction:column;gap:14px}
+.message{max-width:80%;padding:12px 16px;border-radius:12px;font-size:14px;line-height:1.65;animation:fadeIn .3s}
+.message.user{align-self:flex-end;background:#4f46e5;color:#fff;border-bottom-right-radius:4px}
+.message.assistant{align-self:flex-start;background:#f3f4f6;color:#1f2937;border-bottom-left-radius:4px}
+.message.system{align-self:center;background:#fef3c7;color:#92400e;font-size:12px;max-width:90%;text-align:center;border-radius:8px;padding:8px 14px}
+@keyframes fadeIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}
+.chat-input-area{padding:16px 20px;border-top:1px solid #eee;display:flex;gap:10px;flex-shrink:0}
+.chat-input-area input{flex:1;padding:10px 16px;border:1px solid #d1d5db;border-radius:8px;font-size:14px;outline:none;transition:border .2s}
+.chat-input-area input:focus{border-color:#4f46e5}
+.chat-input-area button{padding:10px 20px;background:#4f46e5;color:#fff;border:none;border-radius:8px;font-size:14px;cursor:pointer;transition:background .2s}
+.chat-input-area button:hover{background:#4338ca}
+.chat-input-area button:disabled{background:#9ca3af;cursor:not-allowed}
+
+/* Tab 切换 */
+.tab-bar{display:flex;border-bottom:2px solid #e5e7eb;padding:0 20px;flex-shrink:0}
+.tab-btn{flex:1;padding:10px 0;text-align:center;font-size:14px;cursor:pointer;border:none;background:none;color:#888;border-bottom:2px solid transparent;margin-bottom:-2px;transition:all .2s}
+.tab-btn:hover{color:#4f46e5}
+.tab-btn.active{color:#4f46e5;border-bottom-color:#4f46e5;font-weight:600}
+
+/* 提醒面板 */
+.reminder-panel{display:none;flex-direction:column;flex:1;overflow:hidden}
+.reminder-panel.show{display:flex}
+.upload-panel>.upload-header,.upload-panel>.drop-zone,.upload-panel>.file-list,.upload-panel>.progress-area,.upload-panel>.upload-btn{display:block}
+.upload-panel.tab-reminder>.upload-header,.upload-panel.tab-reminder>.drop-zone,.upload-panel.tab-reminder>.file-list,.upload-panel.tab-reminder>.progress-area,.upload-panel.tab-reminder>.upload-btn{display:none}
+.reminder-form{padding:16px 20px;border-bottom:1px solid #eee}
+.reminder-form label{display:block;font-size:12px;color:#666;margin-bottom:4px;margin-top:10px}
+.reminder-form label:first-child{margin-top:0}
+.reminder-form input,.reminder-form textarea{width:100%;padding:8px 10px;border:1px solid #d1d5db;border-radius:6px;font-size:13px;outline:none;font-family:inherit}
+.reminder-form input:focus,.reminder-form textarea:focus{border-color:#4f46e5}
+.reminder-form textarea{resize:vertical;min-height:60px}
+.reminder-form .btn-row{display:flex;gap:8px;margin-top:12px}
+.reminder-form .btn-save{flex:1;padding:8px;background:#4f46e5;color:#fff;border:none;border-radius:6px;font-size:13px;cursor:pointer}
+.reminder-form .btn-save:hover{background:#4338ca}
+.reminder-form .btn-cancel{padding:8px 14px;background:#f3f4f6;color:#666;border:1px solid #d1d5db;border-radius:6px;font-size:13px;cursor:pointer}
+.reminder-list{flex:1;overflow-y:auto;padding:0 20px 16px}
+.reminder-list h3{font-size:13px;color:#888;margin:12px 0 8px}
+.reminder-card{padding:10px 12px;border-radius:8px;margin-bottom:6px;background:#f8f9fa;font-size:12px;position:relative}
+.reminder-card .r-title{font-weight:600;font-size:13px;margin-bottom:4px}
+.reminder-card .r-time{color:#888;margin-bottom:2px}
+.reminder-card .r-countdown{font-size:11px;margin-top:4px}
+.reminder-card .r-countdown.urgent{color:#dc2626;font-weight:600}
+.reminder-card .r-countdown.warning{color:#f59e0b}
+.reminder-card .r-actions{display:flex;gap:6px;margin-top:6px}
+.reminder-card .r-actions button{padding:3px 10px;border-radius:4px;border:1px solid #d1d5db;background:#fff;font-size:11px;cursor:pointer}
+.reminder-card .r-actions button.del{color:#dc2626;border-color:#fca5a5}
+.reminder-card .r-badge{display:inline-block;padding:1px 6px;border-radius:3px;font-size:10px;margin-left:6px}
+.reminder-card .r-badge.done-24h{background:#fef3c7;color:#b45309}
+.reminder-card .r-badge.done-1h{background:#fee2e2;color:#dc2626}
+
+.empty-chat{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;color:#9ca3af}
+.empty-chat .icon{font-size:48px;margin-bottom:12px}
+/* 清单模式表格 */
+.list-table{width:100%;border-collapse:collapse;font-size:12px;margin-top:8px}
+.list-table th{background:#f8f9fa;padding:8px 10px;text-align:left;font-weight:600;border-bottom:2px solid #e5e7eb;white-space:nowrap;position:sticky;top:0}
+.list-table td{padding:8px 10px;border-bottom:1px solid #f3f4f6;vertical-align:top}
+.list-table tr:hover td{background:#f8f9fa}
+.list-table .col-name{max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.list-table .col-company{max-width:120px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.list-table .highlight{background:#fef3c7;padding:1px 3px;border-radius:2px}
+.list-result-header{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px}
+.list-result-header .count{font-size:13px;color:#666}
+.list-result-header .count strong{color:#4f46e5}
+.list-wrapper{max-height:400px;overflow-y:auto;border:1px solid #e5e7eb;border-radius:8px}
+.message.list-result{max-width:95%;background:#fff;border:1px solid #e5e7eb}
+.empty-chat p{font-size:14px}
+
+/* 微信发送面板 */
+.wechat-form{padding:16px 20px;display:flex;flex-direction:column;gap:12px;flex:1;overflow-y:auto}
+.wechat-form label{display:block;font-size:12px;color:#666;margin-bottom:4px}
+.wechat-form input,.wechat-form textarea{width:100%;padding:10px 12px;border:1px solid #d1d5db;border-radius:8px;font-size:13px;outline:none;font-family:inherit}
+.wechat-form input:focus,.wechat-form textarea:focus{border-color:#4f46e5}
+.wechat-form textarea{resize:vertical;min-height:100px}
+.wechat-form .btn-send{width:100%;padding:10px;background:#07c160;color:#fff;border:none;border-radius:8px;font-size:14px;cursor:pointer;transition:background .2s}
+.wechat-form .btn-send:hover{background:#06ad56}
+.wechat-form .btn-send:disabled{background:#9ca3af;cursor:not-allowed}
+.wechat-form .send-status{font-size:12px;text-align:center;min-height:20px}
+.wechat-form .send-status.success{color:#07c160}
+.wechat-form .send-status.error{color:#dc2626}
+.wechat-form .tips{font-size:11px;color:#999;line-height:1.6;padding:10px;background:#f8f9fa;border-radius:6px}
+
+@media(max-width:768px){
+.container{flex-direction:column}
+.upload-panel{width:100%;max-height:50vh}
+}
+</style>
+</head>
+<body>
+
+<div class="header">
+    <h1>MinerU 文档智能问答</h1>
+    <span id="statusBadge" class="status">就绪</span>
+</div>
+
+<div class="container">
+    <!-- 左侧：上传面板 -->
+    <div class="panel upload-panel" id="leftPanel">
+        <!-- Tab 切换 -->
+        <div class="tab-bar">
+            <button class="tab-btn active" id="tabUploadBtn" onclick="switchTab('upload')">📄 上传文档</button>
+            <button class="tab-btn" id="tabReminderBtn" onclick="switchTab('reminder')">📝 提前录入</button>
+            <button class="tab-btn" id="tabWechatBtn" onclick="switchTab('wechat')">💬 微信发送</button>
+        </div>
+
+        <!-- Tab 1: 上传文档 -->
+        <div id="tabUpload">
+            <div class="upload-header">
+                <h2>上传文档</h2>
+                <p>支持 PDF / DOCX / XLSX / PPTX / TXT</p>
+            </div>
+
+            <div class="drop-zone" id="dropZone">
+                <div class="icon">📁</div>
+                <p>拖拽文件到此处或点击选择</p>
+                <p class="hint">可同时上传多个文件</p>
+                <input type="file" id="fileInput" multiple accept=".pdf,.docx,.xlsx,.pptx,.txt,.doc,.xls,.ppt">
+            </div>
+
+            <div class="file-list" id="fileList"></div>
+
+            <div class="progress-area" id="progressArea" style="display:none">
+                <div class="progress-bar"><div class="fill" id="progressFill"></div></div>
+                <div class="progress-text" id="progressText">等待开始...</div>
+                <div id="stepList"></div>
+            </div>
+
+            <button class="upload-btn" id="uploadBtn" onclick="startUpload()" disabled>上传并处理</button>
+        </div>
+
+        <!-- Tab 2: 提前录入 -->
+        <div id="tabReminder" style="display:none;flex-direction:column;flex:1;overflow:hidden">
+            <div class="reminder-form" id="reminderForm">
+                <label>标题 *</label>
+                <input type="text" id="reminderTitle" placeholder="例：港集团2026年Q3招标">
+                <label>内容</label>
+                <textarea id="reminderContent" placeholder="输入提醒内容..."></textarea>
+                <label>微信联系人（可选）</label>
+                <input type="text" id="reminderWechatContact" placeholder="输入微信备注名，到时间自动发送消息">
+                <label>提醒时间 *</label>
+                <input type="datetime-local" id="reminderTime">
+                <div class="btn-row">
+                    <button class="btn-save" id="reminderSaveBtn" onclick="saveReminder()">保存提醒</button>
+                    <button class="btn-cancel" id="reminderCancelBtn" onclick="cancelEdit()" style="display:none">取消编辑</button>
+                </div>
+            </div>
+            <div class="reminder-list" id="reminderList">
+                <h3>📋 已录入的提醒</h3>
+                <div id="reminderCards"></div>
+            </div>
+        </div>
+
+        <!-- Tab 3: 微信发送 -->
+        <div id="tabWechat" style="display:none;flex-direction:column;flex:1;overflow:hidden">
+            <div class="wechat-form">
+                <div>
+                    <label>微信联系人 *</label>
+                    <input type="text" id="wechatContact" placeholder="输入微信备注名或昵称，如"文件传输助手"">
+                </div>
+                <div>
+                    <label>消息内容 *</label>
+                    <textarea id="wechatMessage" placeholder="输入要发送的消息内容..."></textarea>
+                </div>
+                <button class="btn-send" id="wechatSendBtn" onclick="sendWechatMsg()">🚀 立即发送</button>
+                <div class="send-status" id="wechatSendStatus"></div>
+                <div class="tips">
+                    💡 使用说明：<br>
+                    1. 确保 Windows 端微信已登录且窗口可见<br>
+                    2. 输入联系人的微信备注名或昵称<br>
+                    3. 输入消息内容，点击发送即可<br>
+                    4. 脚本会自动搜索联系人并发送消息
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 右侧：聊天面板 -->
+    <div class="panel chat-panel">
+        <div class="chat-header">
+            <h2>智能问答</h2>
+            <div class="mode-toggle" id="modeToggle">
+                <button class="active" data-mode="chat" onclick="switchChatMode('chat')">💬 问答</button>
+                <button data-mode="list" onclick="switchChatMode('list')">📋 清单</button>
+            </div>
+        </div>
+        <div class="chat-messages" id="chatMessages">
+            <div class="empty-chat" id="emptyChat">
+                <div class="icon">💬</div>
+                <p>上传文档后即可开始提问</p>
+            </div>
+        </div>
+        <div class="chat-input-area">
+            <input type="text" id="queryInput" placeholder="输入你的问题，按 Enter 发送..." onkeydown="if(event.key==='Enter')sendMessage()">
+            <button id="sendBtn" onclick="sendMessage()">发送</button>
+        </div>
+    </div>
+</div>
+
+<script>
+// ====== 聊天模式切换 ======
+let chatMode = 'chat';
+
+function switchChatMode(mode) {
+    chatMode = mode;
+    document.querySelectorAll('#modeToggle button').forEach(btn => {
+        btn.className = btn.dataset.mode === mode ? 'active' : '';
+    });
+    // 更新输入框 placeholder
+    const input = document.getElementById('queryInput');
+    if (mode === 'list') {
+        input.placeholder = '输入公司名或产品名，按 Enter 搜索...';
+    } else {
+        input.placeholder = '输入你的问题，按 Enter 发送...';
+    }
+}
+
+// ====== 提醒功能 ======
+let currentTab = 'upload';
+let editingReminderId = null;
+
+function switchTab(tab) {
+    currentTab = tab;
+    document.getElementById('tabUploadBtn').className = 'tab-btn' + (tab === 'upload' ? ' active' : '');
+    document.getElementById('tabReminderBtn').className = 'tab-btn' + (tab === 'reminder' ? ' active' : '');
+    document.getElementById('tabWechatBtn').className = 'tab-btn' + (tab === 'wechat' ? ' active' : '');
+    document.getElementById('tabUpload').style.display = tab === 'upload' ? 'block' : 'none';
+    document.getElementById('tabReminder').style.display = tab === 'reminder' ? 'flex' : 'none';
+    document.getElementById('tabWechat').style.display = tab === 'wechat' ? 'flex' : 'none';
+    if (tab === 'reminder') loadReminders();
+}
+
+async function saveReminder() {
+    const title = document.getElementById('reminderTitle').value.trim();
+    const content = document.getElementById('reminderContent').value.trim();
+    const remindTimeRaw = document.getElementById('reminderTime').value;
+    const wechatContact = document.getElementById('reminderWechatContact').value.trim();
+    if (!title) { alert('请输入标题'); return; }
+    if (!remindTimeRaw) { alert('请选择提醒时间'); return; }
+
+    const remindTime = remindTimeRaw.replace('T', ' ') + ':00';
+    const url = editingReminderId ? '/api/reminders/' + editingReminderId : '/api/reminders';
+    const method = editingReminderId ? 'PUT' : 'POST';
+
+    try {
+        const resp = await fetch(url, {
+            method, headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({title, content, remind_time: remindTime, wechat_contact: wechatContact})
+        });
+        if (!resp.ok) { const err = await resp.json(); alert(err.error || '保存失败'); return; }
+        cancelEdit();
+        loadReminders();
+    } catch (e) { alert('保存失败: ' + e.message); }
+}
+
+async function loadReminders() {
+    try {
+        const resp = await fetch('/api/reminders');
+        const data = await resp.json();
+        renderReminderCards(data.items || []);
+    } catch (e) {}
+}
+
+function renderReminderCards(items) {
+    const container = document.getElementById('reminderCards');
+    if (!items.length) {
+        container.innerHTML = '<p style="color:#999;font-size:12px;text-align:center;padding:20px">暂无提醒</p>';
+        return;
+    }
+    const now = new Date();
+    container.innerHTML = items.map(r => {
+        const remindDt = new Date(r.remind_time.replace(' ', 'T'));
+        const diffMs = remindDt - now;
+        const diffH = diffMs / 3600000;
+        let countdown = '', countdownCls = '';
+        if (diffMs < 0) {
+            countdown = '已过期'; countdownCls = 'urgent';
+        } else if (diffH < 1) {
+            countdown = '剩余 ' + Math.floor(diffMs / 60000) + ' 分钟'; countdownCls = 'urgent';
+        } else if (diffH < 24) {
+            countdown = '剩余 ' + Math.floor(diffH) + ' 小时'; countdownCls = 'warning';
+        } else {
+            const days = Math.floor(diffH / 24);
+            countdown = '剩余 ' + days + ' 天 ' + Math.floor(diffH % 24) + ' 小时';
+        }
+        const timeStr = remindDt.getFullYear() + '-' +
+            String(remindDt.getMonth()+1).padStart(2,'0') + '-' +
+            String(remindDt.getDate()).padStart(2,'0') + ' ' +
+            String(remindDt.getHours()).padStart(2,'0') + ':' +
+            String(remindDt.getMinutes()).padStart(2,'0');
+        let badges = '';
+        if (r.triggered_24h) badges += '<span class="r-badge done-24h">已提醒24h</span>';
+        if (r.triggered_1h) badges += '<span class="r-badge done-1h">已提醒1h</span>';
+        if (r.status === 'expired') badges += '<span class="r-badge" style="background:#f3f4f6;color:#999">已过期</span>';
+        if (r.status === 'dismissed') badges += '<span class="r-badge" style="background:#f3f4f6;color:#999">已关闭</span>';
+
+        return '<div class="reminder-card">' +
+            '<div class="r-title">' + escHtml(r.title) + badges + '</div>' +
+            (r.wechat_contact ? '<div style="color:#07c160;margin-bottom:2px;font-size:11px">💬 到时发送给: ' + escHtml(r.wechat_contact) + '</div>' : '') +
+            (r.content ? '<div style="color:#666;margin-bottom:2px;max-height:32px;overflow:hidden">' + escHtml(r.content).substring(0, 60) + '</div>' : '') +
+            '<div class="r-time">提醒时间: ' + timeStr + '</div>' +
+            '<div class="r-countdown ' + countdownCls + '">' + countdown + '</div>' +
+            (r.status === 'active' ? '<div class="r-actions">' +
+                '<button onclick="editReminder(\'' + r.id + '\')">编辑</button>' +
+                '<button class="del" onclick="deleteReminder(\'' + r.id + '\')">删除</button>' +
+            '</div>' : (r.status === 'expired' || r.status === 'dismissed') ? '<div class="r-actions">' +
+                '<button class="del" onclick="deleteReminder(\'' + r.id + '\')">删除</button>' +
+            '</div>' : '') +
+        '</div>';
+    }).join('');
+}
+
+function escHtml(s) {
+    return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+}
+
+async function deleteReminder(id) {
+    if (!confirm('确定删除这条提醒吗？')) return;
+    try {
+        await fetch('/api/reminders/' + id, {method: 'DELETE'});
+        loadReminders();
+    } catch (e) { alert('删除失败: ' + e.message); }
+}
+
+function editReminder(id) {
+    fetch('/api/reminders').then(r => r.json()).then(data => {
+        const item = (data.items || []).find(x => x.id === id);
+        if (!item) return;
+        editingReminderId = id;
+        document.getElementById('reminderTitle').value = item.title;
+        document.getElementById('reminderContent').value = item.content || '';
+        document.getElementById('reminderWechatContact').value = item.wechat_contact || '';
+        document.getElementById('reminderTime').value = item.remind_time.replace(' ', 'T').substring(0, 16);
+        document.getElementById('reminderSaveBtn').textContent = '更新提醒';
+        document.getElementById('reminderCancelBtn').style.display = 'inline-block';
+        switchTab('reminder');
+    });
+}
+
+function cancelEdit() {
+    editingReminderId = null;
+    document.getElementById('reminderTitle').value = '';
+    document.getElementById('reminderContent').value = '';
+    document.getElementById('reminderWechatContact').value = '';
+    document.getElementById('reminderTime').value = '';
+    document.getElementById('reminderSaveBtn').textContent = '保存提醒';
+    document.getElementById('reminderCancelBtn').style.display = 'none';
+}
+
+// ====== 微信发送 ======
+async function sendWechatMsg() {
+    const contact = document.getElementById('wechatContact').value.trim();
+    const message = document.getElementById('wechatMessage').value.trim();
+    const statusEl = document.getElementById('wechatSendStatus');
+    const btn = document.getElementById('wechatSendBtn');
+
+    if (!contact) { statusEl.textContent = '请输入微信联系人'; statusEl.className = 'send-status error'; return; }
+    if (!message) { statusEl.textContent = '请输入消息内容'; statusEl.className = 'send-status error'; return; }
+
+    btn.disabled = true;
+    btn.textContent = '发送中...';
+    statusEl.textContent = '';
+    statusEl.className = 'send-status';
+
+    try {
+        const resp = await fetch('/api/wechat/send', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({contact, message})
+        });
+        const data = await resp.json();
+        if (resp.ok && data.ok) {
+            statusEl.textContent = '✅ 已发送给「' + contact + '」';
+            statusEl.className = 'send-status success';
+            document.getElementById('wechatMessage').value = '';
+        } else {
+            statusEl.textContent = '❌ ' + (data.error || '发送失败');
+            statusEl.className = 'send-status error';
+        }
+    } catch (e) {
+        statusEl.textContent = '❌ 请求失败: ' + e.message;
+        statusEl.className = 'send-status error';
+    } finally {
+        btn.disabled = false;
+        btn.textContent = '🚀 立即发送';
+    }
+}
+
+// ====== 文件上传 ======
+let selectedFiles = [];
+let currentTaskId = null;
+let isProcessing = false;
+
+// 会话 ID：用于多轮对话记忆（刷新页面后自动开启新会话）
+let sessionId = (function() {
+    try { return crypto.randomUUID(); }
+    catch(e) { return 'sess_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 8); }
+})();
+
+// ====== 文件选择 ======
+const dropZone = document.getElementById('dropZone');
+const fileInput = document.getElementById('fileInput');
+
+dropZone.addEventListener('click', () => fileInput.click());
+dropZone.addEventListener('dragover', e => { e.preventDefault(); dropZone.classList.add('drag-over'); });
+dropZone.addEventListener('dragleave', () => dropZone.classList.remove('drag-over'));
+dropZone.addEventListener('drop', e => {
+    e.preventDefault();
+    dropZone.classList.remove('drag-over');
+    addFiles(Array.from(e.dataTransfer.files));
+});
+fileInput.addEventListener('change', () => {
+    addFiles(Array.from(fileInput.files));
+    fileInput.value = '';
+});
+
+function addFiles(files) {
+    files.forEach(f => {
+        if (!selectedFiles.find(sf => sf.name === f.name && sf.size === f.size)) {
+            selectedFiles.push(f);
+        }
+    });
+    renderFileList();
+}
+
+function removeFile(index) {
+    selectedFiles.splice(index, 1);
+    renderFileList();
+}
+
+function renderFileList() {
+    const list = document.getElementById('fileList');
+    const btn = document.getElementById('uploadBtn');
+    list.innerHTML = selectedFiles.map((f, i) =>
+        '<div class="file-item">' +
+        '<span class="name" title="' + f.name + '">' + f.name + '</span>' +
+        '<span class="badge pending">待上传</span>' +
+        '<span style="cursor:pointer;margin-left:6px;color:#999;flex-shrink:0" onclick="removeFile(' + i + ')">✕</span>' +
+        '</div>'
+    ).join('');
+    btn.disabled = selectedFiles.length === 0 || isProcessing;
+}
+
+// ====== 上传处理 ======
+async function startUpload() {
+    if (selectedFiles.length === 0 || isProcessing) return;
+
+    isProcessing = true;
+    document.getElementById('uploadBtn').disabled = true;
+    document.getElementById('progressArea').style.display = 'block';
+    document.getElementById('statusBadge').textContent = '处理中...';
+    document.getElementById('statusBadge').className = 'status';
+
+    const formData = new FormData();
+    selectedFiles.forEach(f => formData.append('files', f));
+
+    try {
+        const resp = await fetch('/api/upload', { method: 'POST', body: formData });
+        const data = await resp.json();
+        if (data.error) { alert(data.error); resetUpload(); return; }
+
+        // 处理重复文件提示
+        if (data.duplicates && data.duplicates.length > 0) {
+            data.duplicates.forEach(d => {
+                addSystemMessage('⚠️ 文件已存在，跳过: ' + d.filename
+                    + '（首次上传: ' + d.first_upload + '，时间: ' + d.upload_time + '）');
+            });
+        }
+
+        // 全是重复文件，不启动流水线
+        if (data.all_duplicates) {
+            addSystemMessage(data.message);
+            resetUpload();
+            return;
+        }
+
+        currentTaskId = data.task_id;
+        updateFileBadges('running');
+        listenProgress(data.task_id);
+
+    } catch (e) {
+        alert('上传失败: ' + e.message);
+        resetUpload();
+    }
+}
+
+function updateFileBadges(cls) {
+    const badges = document.querySelectorAll('.file-item .badge');
+    const labels = {running: '处理中', done: '已完成', error: '失败'};
+    badges.forEach(b => {
+        b.textContent = labels[cls] || cls;
+        b.className = 'badge ' + cls;
+    });
+}
+
+function listenProgress(taskId) {
+    const evtSource = new EventSource('/api/progress/' + taskId);
+
+    evtSource.onmessage = function(event) {
+        const msg = JSON.parse(event.data);
+        updateProgressUI(msg);
+
+        if (msg.type === 'complete' || msg.step === 'error') {
+            evtSource.close();
+            if (msg.step === 'error') {
+                updateFileBadges('error');
+                document.getElementById('statusBadge').textContent = '处理失败';
+                document.getElementById('statusBadge').className = 'status';
+                addSystemMessage('处理失败: ' + (msg.message || '未知错误'));
+            } else {
+                updateFileBadges('done');
+                document.getElementById('statusBadge').textContent = '就绪';
+                document.getElementById('statusBadge').className = 'status ready';
+                addSystemMessage('文档处理完成！共入库 ' + (msg.total_docs || 0) + ' 条记录。现在可以开始提问了。');
+            }
+            resetUpload();
+        }
+    };
+
+    evtSource.onerror = function() {
+        evtSource.close();
+        resetUpload();
+    };
+}
+
+function updateProgressUI(msg) {
+    const stepOrder = {start:5, convert:30, extract:60, vectorize:90, complete:100, error:0};
+    const pct = stepOrder[msg.step] || 0;
+    document.getElementById('progressFill').style.width = pct + '%';
+    document.getElementById('progressText').textContent = msg.message || '';
+
+    const stepDefs = [
+        {key:'convert', label:'文档转换 (MinerU)'},
+        {key:'extract', label:'AI 信息提取'},
+        {key:'vectorize', label:'向量化入库'},
+    ];
+    const stepList = document.getElementById('stepList');
+    stepList.innerHTML = stepDefs.map(s => {
+        let cls = 'waiting';
+        if (msg.step === s.key) {
+            cls = msg.status === 'done' ? 'done' : 'running';
+        } else if (msg.step === 'complete') {
+            cls = 'done';
+        } else if (msg.step === 'error') {
+            cls = s.key === 'convert' ? 'error' : 'waiting';
+        } else if (stepOrder[msg.step] > stepOrder[s.key]) {
+            cls = 'done';
+        }
+        return '<div class="step-item"><span class="dot ' + cls + '"></span>' + s.label + '</div>';
+    }).join('');
+}
+
+function resetUpload() {
+    isProcessing = false;
+    selectedFiles = [];
+    renderFileList();
+}
+
+// ====== 聊天（流式 SSE + 清单模式）======
+async function sendMessage() {
+    const input = document.getElementById('queryInput');
+    const query = input.value.trim();
+    if (!query) return;
+
+    const emptyChat = document.getElementById('emptyChat');
+    if (emptyChat) emptyChat.remove();
+
+    addMessage('user', query);
+    input.value = '';
+    document.getElementById('sendBtn').disabled = true;
+
+    if (chatMode === 'list') {
+        await sendListMessage(query);
+    } else {
+        await sendChatMessage(query);
+    }
+
+    document.getElementById('sendBtn').disabled = false;
+}
+
+async function sendChatMessage(query) {
+    // 创建流式回复消息容器
+    const msgId = 'msg_' + Date.now();
+    addMessage('assistant', '', msgId);
+    const msgDiv = document.getElementById(msgId);
+    let fullText = '';
+    let sources = [];
+
+    try {
+        const resp = await fetch('/api/chat', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({query, session_id: sessionId})
+        });
+
+        const reader = resp.body.getReader();
+        const decoder = new TextDecoder();
+        let buffer = '';
+
+        while (true) {
+            const {done, value} = await reader.read();
+            if (done) break;
+
+            buffer += decoder.decode(value, {stream: true});
+            const lines = buffer.split('\n');
+            buffer = lines.pop() || '';
+
+            for (const line of lines) {
+                if (line.startsWith('data: ')) {
+                    const msg = JSON.parse(line.slice(6));
+                    if (msg.type === 'chunk') {
+                        fullText += msg.content;
+                        msgDiv.innerHTML = fullText
+                            .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+                            .replace(/\n/g, '<br>');
+                        document.getElementById('chatMessages').scrollTop = document.getElementById('chatMessages').scrollHeight;
+                    } else if (msg.type === 'sources') {
+                        sources = msg.data || [];
+                    } else if (msg.type === 'error') {
+                        fullText = '请求失败: ' + (msg.message || '未知错误');
+                        msgDiv.innerHTML = fullText;
+                    }
+                }
+            }
+        }
+
+        // 追加来源引用
+        if (sources.length > 0 && fullText) {
+            let refText = '<br><br><hr style="border:none;border-top:1px solid #ddd;margin:8px 0"><strong>📚 引用来源：</strong><br>';
+            refText += sources.map((s, i) => (i+1) + '. ' + (s.title || s.source) + ' [' + s.doc_type + ']').join('<br>');
+            msgDiv.innerHTML += refText;
+        }
+
+    } catch (e) {
+        msgDiv.innerHTML = '请求失败: ' + e.message;
+    }
+}
+
+async function sendListMessage(query) {
+    const msgId = 'msg_' + Date.now();
+    // 创建清单结果容器
+    const container = document.getElementById('chatMessages');
+    const div = document.createElement('div');
+    div.className = 'message list-result';
+    div.id = msgId;
+    div.innerHTML = '<span style="color:#666">正在检索...</span>';
+    container.appendChild(div);
+    container.scrollTop = container.scrollHeight;
+
+    try {
+        const resp = await fetch('/api/list', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({query, top_k: 50})
+        });
+
+        if (!resp.ok) {
+            const err = await resp.json();
+            div.innerHTML = '<span style="color:#dc2626">请求失败: ' + (err.error || '未知错误') + '</span>';
+            return;
+        }
+
+        const data = await resp.json();
+        const results = data.results || [];
+
+        if (results.length === 0) {
+            div.innerHTML = '<span style="color:#888">未找到与 "' + escHtml(query) + '" 相关的记录。</span>';
+            return;
+        }
+
+        // 高亮查询关键词
+        const queryLower = query.toLowerCase();
+        function highlight(text) {
+            if (!text) return '';
+            const s = String(text);
+            const idx = s.toLowerCase().indexOf(queryLower);
+            if (idx >= 0) {
+                return s.substring(0, idx) + '<span class="highlight">' + s.substring(idx, idx + query.length) + '</span>' + s.substring(idx + query.length);
+            }
+            return s;
+        }
+
+        // 构建表格
+        let tableHtml = '<div class="list-result-header"><span class="count">共找到 <strong>' + results.length + '</strong> 条记录</span></div>';
+        tableHtml += '<div class="list-wrapper"><table class="list-table"><thead><tr>';
+        tableHtml += '<th>设备/物料</th><th>供应商</th><th>采购方</th><th>金额</th><th>日期</th><th>类型</th>';
+        tableHtml += '</tr></thead><tbody>';
+
+        results.forEach(r => {
+            tableHtml += '<tr>';
+            tableHtml += '<td class="col-name" title="' + escHtml(r.device_name || '') + '">' + highlight(r.device_name || '-') + '</td>';
+            tableHtml += '<td class="col-company" title="' + escHtml(r.supplier || '') + '">' + highlight(r.supplier || '-') + '</td>';
+            tableHtml += '<td class="col-company" title="' + escHtml(r.buyer || '') + '">' + highlight(r.buyer || '-') + '</td>';
+            tableHtml += '<td>' + (r.amount ? escHtml(r.amount) + (r.amount_type ? ' <span style="color:#888;font-size:10px">(' + escHtml(r.amount_type) + ')</span>' : '') : '-') + '</td>';
+            tableHtml += '<td style="white-space:nowrap">' + escHtml(r.date || '-') + '</td>';
+            tableHtml += '<td>' + escHtml(r.doc_type || '-') + '</td>';
+            tableHtml += '</tr>';
+        });
+
+        tableHtml += '</tbody></table></div>';
+        div.innerHTML = tableHtml;
+
+    } catch (e) {
+        div.innerHTML = '<span style="color:#dc2626">请求失败: ' + e.message + '</span>';
+    }
+}
+
+function addMessage(role, text, msgId) {
+    const container = document.getElementById('chatMessages');
+    const div = document.createElement('div');
+    div.className = 'message ' + role;
+    if (msgId) div.id = msgId;
+    div.innerHTML = text
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/\n/g, '<br>')
+        .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
+        .replace(/---/g, '<hr style="border:none;border-top:1px solid #ddd;margin:8px 0">');
+    container.appendChild(div);
+    container.scrollTop = container.scrollHeight;
+}
+
+function removeMessage(msgId) {
+    const el = document.getElementById(msgId);
+    if (el) el.remove();
+}
+
+function addSystemMessage(text) {
+    const container = document.getElementById('chatMessages');
+    const emptyChat = document.getElementById('emptyChat');
+    if (emptyChat) emptyChat.remove();
+    const div = document.createElement('div');
+    div.className = 'message system';
+    div.textContent = text;
+    container.appendChild(div);
+    container.scrollTop = container.scrollHeight;
+}
+
+// 页面加载时检查状态
+fetch('/api/status').then(r => r.json()).then(data => {
+    if (data.doc_count > 0) {
+        document.getElementById('statusBadge').textContent = '就绪 (' + data.doc_count + ' 条)';
+        document.getElementById('statusBadge').className = 'status ready';
+        document.getElementById('emptyChat').innerHTML = '<div class="icon">✅</div><p>数据库已就绪，共 ' + data.doc_count + ' 条记录</p>';
+    }
+});
+
+</script>
+</body>
+</html>

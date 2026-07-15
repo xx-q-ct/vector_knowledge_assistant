@@ -1,0 +1,142 @@
+# ============================================================
+# MinerU 文档智能问答系统 Docker Compose
+# ============================================================
+# 启动: docker compose up -d
+# 查看日志: docker compose logs -f app
+# 关闭: docker compose down
+#
+# 注意：微信通知（wechat_sender.py）和 Windows Toast 弹窗
+# 均依赖 Windows 宿主环境，在 Docker 容器内不可用。
+# 如需使用提醒的微信推送功能，请直接在 WSL / Windows 中运行：
+#   python app.py
+# ============================================================
+
+version: "3.8"
+
+services:
+  # ========================== 主应用 ==========================
+  app:
+    build: .
+    container_name: mineru-app
+    ports:
+      - "8001:8001"
+    environment:
+      # ---- 日志 ----
+      - LOG_LEVEL=${LOG_LEVEL:-INFO}
+      - LOG_FILE=/app/logs/app.log
+      # ---- Ollama 连接（指向 ollama 服务）----
+      - BASE_URL=http://ollama:11434
+      - MODEL_NAME=${MODEL_NAME:-qwen2.5:7b}
+      - OLLAMA_HOST=ollama:11434
+      # ---- LLM 参数 ----
+      - LLM_MAX_TOKENS=${LLM_MAX_TOKENS:-1024}
+      - LLM_TEMPERATURE=${LLM_TEMPERATURE:-0.3}
+      - SEARCH_TOP_K=${SEARCH_TOP_K:-4}
+      # ---- 性能控制 ----
+      - REQUEST_INTERVAL=${REQUEST_INTERVAL:-1.5}
+      - PDF_TIMEOUT=${PDF_TIMEOUT:-600}
+      # ---- 路径 ----
+      - INPUT_FOLDER=/app/folder
+      - MARKDOWN_OUTPUT=/app/markdown_output
+      - AI_TEXT_OUTPUT=/app/ai_text_output
+      - METADATA_OUTPUT=/app/metadata_output
+      - MILVUS_URI=/app/data/milvus_purchase_history.db
+      - COLLECTION_NAME=purchase_records
+      - EMBEDDING_MODEL=BAAI/bge-m3
+      # ---- Redis 记忆 ----
+      - REDIS_URL=redis://redis:6379
+      - REDIS_TTL=${REDIS_TTL:-1800}
+      - REDIS_MAX_TURNS=${REDIS_MAX_TURNS:-10}
+      # ---- 提醒 ----
+      - REMINDER_DB_PATH=/app/data/reminders.db
+      - REMINDER_CHECK_INTERVAL=${REMINDER_CHECK_INTERVAL:-30}
+      # ---- 安全 ----
+      - MAX_UPLOAD_SIZE_MB=${MAX_UPLOAD_SIZE_MB:-50}
+      # ---- 视觉模型（可选）----
+      - VISION_API_KEY=${VISION_API_KEY:-}
+      - VISION_BASE_URL=${VISION_BASE_URL:-}
+      - VISION_MODEL_NAME=${VISION_MODEL_NAME:-}
+      # ---- MinerU 设备 ----
+      - MINERU_DEVICE=${MINERU_DEVICE:-cpu}
+      # ---- HuggingFace 镜像 ----
+      - HF_ENDPOINT=${HF_ENDPOINT:-https://hf-mirror.com}
+    volumes:
+      # 持久化数据目录
+      - ./data:/app/data
+      # 上传文件目录
+      - ./folder:/app/folder
+      # 处理输出（可选挂载）
+      - ./markdown_output:/app/markdown_output
+      - ./ai_text_output:/app/ai_text_output
+      - ./metadata_output:/app/metadata_output
+      # 日志
+      - ./logs:/app/logs
+    restart: unless-stopped
+    depends_on:
+      redis:
+        condition: service_started
+      ollama:
+        condition: service_healthy
+    networks:
+      - mineru-net
+
+  # ========================== Ollama 本地 LLM ==========================
+  ollama:
+    image: ollama/ollama:latest
+    container_name: mineru-ollama
+    ports:
+      # 暴露端口方便调试，生产环境可注释掉
+      - "11434:11434"
+    environment:
+      - OLLAMA_KEEP_ALIVE=24h
+      - OLLAMA_HOST=0.0.0.0
+    volumes:
+      - ollama_data:/root/.ollama
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:11434/api/tags"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+    networks:
+      - mineru-net
+    # GPU 支持（Linux 主机）：
+    # deploy:
+    #   resources:
+    #     reservations:
+    #       devices:
+    #         - driver: nvidia
+    #           count: 1
+    #           capabilities: [gpu]
+
+  # ========================== Redis 会话记忆 ==========================
+  redis:
+    image: redis:7-alpine
+    container_name: mineru-redis
+    ports:
+      # 暴露端口方便调试，生产环境可注释掉
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    networks:
+      - mineru-net
+    command: redis-server --save 60 1 --loglevel warning
+
+# ========================== 持久化卷 ==========================
+volumes:
+  ollama_data:
+    driver: local
+  redis_data:
+    driver: local
+
+# ========================== 网络 ==========================
+networks:
+  mineru-net:
+    driver: bridge
